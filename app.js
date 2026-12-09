@@ -17,6 +17,27 @@ const STATUS = {todo:'To book', booked:'Booked', paid:'Paid', free:'Free'};
 const SETTINGS = {incidentals:'Incidentals buffer (%)', food:'Food per day ($)', booze:'Booze per month ($)', price:'Fuel price ($/L)',
   litres:'Tank size (L)', kmPerTank:'Km per tank', buffer:'Fuel buffer (%)'};
 
+const NAV = [
+  ['today', 'Today', 'sun'],
+  ['route', 'Route', 'route'],
+  ['money', 'Money', 'wallet'],
+  ['lists', 'Lists', 'list'],
+  ['info', 'Info', 'info']
+];
+const ICONS = {
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>',
+  route: '<circle cx="6" cy="17" r="2"/><circle cx="18" cy="7" r="2"/><path d="M8 17h7a3 3 0 0 0 0-6H9a2 2 0 0 1 0-4h7"/>',
+  wallet: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-5a2 2 0 0 0 0 4h5"/>',
+  list: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m7 9 1 1 2-2m2 1h5m-5 6h5m-9 0h1"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>',
+  pin: '<path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+  arrow: '<path d="m9 6 6 6-6 6"/>',
+  upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/>'
+};
+const icon = name => '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+const pageHeading = (title, description) => '<div class="page-heading"><h1 tabindex="-1" id="page-title">' + title + '</h1><p>' + description + '</p></div>';
+
 let D = null, tab = 'today', moneyView = 'overview', listView = 'buy', section = '', query = '';
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch (e) { D = null; }
 
@@ -66,20 +87,20 @@ function budget() {
 /* ---------- forms ---------- */
 function form(title, fields, onSave, onDelete, note) {
   const d = $('#sheet');
-  d.innerHTML = `<form method="dialog"><h1>${esc(title)}</h1>${note ? `<p class="dim">${esc(note)}</p>` : ''}${fields.map(f => {
+  d.innerHTML = `<form method="dialog"><h2 id="sheet-title">${esc(title)}</h2>${note ? `<p class="dim">${esc(note)}</p>` : ''}${fields.map(f => {
     const v = f.value ?? '';
     const input = f.type === 'select'
-      ? `<select name="${f.key}">${f.options.map(([k, l]) => `<option value="${esc(k)}" ${k == v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-      : f.type === 'area' ? `<textarea name="${f.key}">${esc(v)}</textarea>`
-      : `<input name="${f.key}" type="${f.type || 'text'}" ${f.type === 'number' ? 'step="any" min="0" inputmode="decimal"' : ''} ${f.required ? 'required' : ''} value="${esc(v)}">`;
-    return `<label>${esc(f.label)}</label>${input}`;
+      ? `<select id="field-${esc(f.key)}" name="${esc(f.key)}">${f.options.map(([k, l]) => `<option value="${esc(k)}" ${k == v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      : f.type === 'area' ? `<textarea id="field-${esc(f.key)}" name="${esc(f.key)}">${esc(v)}</textarea>`
+      : `<input id="field-${esc(f.key)}" name="${esc(f.key)}" type="${f.type || 'text'}" ${f.type === 'number' ? 'step="any" min="0" inputmode="decimal"' : ''} ${f.required ? 'required' : ''} value="${esc(v)}">`;
+    return `<label for="field-${esc(f.key)}">${esc(f.label)}</label>${input}`;
   }).join('')}<div class="btns"><button class="btn primary" value="save">Save</button>
   <button class="btn" type="button" id="cancel">Cancel</button>${onDelete ? '<button class="btn bad" type="button" id="del">Delete</button>' : ''}</div></form>`;
   d.querySelector('form').onsubmit = e => {
     e.preventDefault();
     const out = {};
     for (const f of fields) {
-      const v = d.querySelector(`[name="${f.key}"]`).value;
+      const v = e.currentTarget.elements.namedItem(f.key).value;
       out[f.key] = f.type === 'number' ? Number(v) || 0 : v.trim();
     }
     d.close(); onSave(out); commit();
@@ -152,34 +173,74 @@ function editItem(id) {
 
 /* ---------- views ---------- */
 const check = (on, act, id, label) => `<button class="check ${on ? 'on' : ''}" data-a="${act}" data-id="${esc(id)}" role="checkbox" aria-checked="${!!on}" aria-label="${esc(label)}">${on ? '✓' : ''}</button>`;
-const chips = (act, entries, on) => `<div class="chips">${entries.map(([k, l]) => `<button class="btn ${k === on ? 'on' : ''}" data-a="${act}" data-id="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
+const chips = (act, entries, on) => `<div class="chips">${entries.map(([k, l]) => `<button class="btn ${k === on ? 'on' : ''}" data-a="${act}" data-id="${esc(k)}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>`;
+
+function statusTag(status) {
+  return `<span class="tag ${esc(status)}">${esc(STATUS[status])}</span>`;
+}
+
+function directions(s) {
+  const destination = encodeURIComponent(s.name.split('/')[0] + ', Australia');
+  return `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${destination}">Get directions ${icon('arrow')}</a>`;
+}
+
+function stopDates({s, arrive, leave}) {
+  const nights = Number(s.nights);
+  const dates = nights ? `${fmt(arrive)} – ${fmt(leave)} · ${nights} ${nights === 1 ? 'night' : 'nights'}` : fmt(arrive);
+  return dates + (s.km ? ` · ${Number(s.km).toLocaleString('en-AU')} km` : '');
+}
 
 function stopRow(r, showStatus = true) {
   const s = r.s, moved = s.bookedFor && s.bookedFor !== iso(r.arrive);
-  return `<button class="row" data-a="stop" data-id="${esc(s.id)}"><span class="grow">${esc(s.name)}
-    <div class="dim">${fmt(r.arrive)} – ${fmt(r.leave)} · ${s.nights}n${s.km ? ` · ${s.km}km` : ''}</div>
-    ${moved ? `<div class="bad dim">Dates moved. Booked for ${fmt(parse(s.bookedFor))}</div>` : ''}</span>
-    ${showStatus ? `<span class="tag ${s.status}">${STATUS[s.status]}</span>` : ''}</button>`;
+  return `<button class="row stop-row" data-a="stop" data-id="${esc(s.id)}">
+    <span class="stop-marker">${icon('pin')}</span><span class="grow"><strong>${esc(s.name)}</strong>
+    <span class="dim stop-dates">${stopDates(r)}</span>
+    ${moved ? `<span class="bad dim date-alert">Date changed • booked for ${fmt(parse(s.bookedFor))}</span>` : ''}</span>
+    ${showStatus ? statusTag(s.status) : ''}${icon('arrow')}</button>`;
 }
 
 function today() {
   const r = route(), b = budget(), now = parse(iso(new Date()));
-  const start = parse(D.start), end = r.at(-1)?.leave || start;
-  const i = r.findIndex(x => x.arrive <= now && now < x.leave);
-  let top;
-  if (now < start) top = `<div class="card now"><div class="big green">${daysBetween(now, start)} days</div><div>until you hit the road on ${fmt(start, true)}</div></div>`;
-  else if (i >= 0) top = `<div class="card now"><div class="dim">Day ${daysBetween(start, now) + 1} · you're at</div><div class="big green">${esc(r[i].s.name)}</div>
-    <div>Night ${daysBetween(r[i].arrive, now) + 1} of ${r[i].s.nights}</div>${r[i].s.notes ? `<div class="dim">${esc(r[i].s.notes)}</div>` : ''}</div>`;
-  else top = `<div class="card now"><div class="big green">You did it!</div><div>${b.km.toLocaleString('en-AU')} km planned, ${b.nights} nights.</div></div>`;
-  const next = r.find(x => x.arrive > now && x.s.nights > 0);
-  const toBook = r.filter(x => x.s.status === 'todo' && x.leave > now && daysBetween(now, x.arrive) <= 180);
-  return top +
-    (next ? `<h2>Next stop</h2><div class="card">${stopRow(next)}<div class="btns"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(next.s.name.split('/')[0] + ', Australia')}">Directions</a></div></div>` : '') +
-    `<h2>Money</h2><button class="card" style="width:100%" data-a="tab" data-id="money"><div class="big ${b.gap < 0 ? 'bad' : 'green'}">${money(Math.abs(b.gap))} ${b.gap < 0 ? 'short' : 'spare'}</div>
-     <div class="dim">${money(b.have)} to your name · ${money(b.left)} still to pay</div></button>
-     <button class="btn primary wide" data-a="spend">+ Log spend</button>
-     <h2>Book now (next 6 months): ${toBook.length}</h2><div class="card">${toBook.slice(0, 6).map(x => stopRow(x, false)).join('') || '<span class="dim">All sorted.</span>'}
-     ${toBook.length > 6 ? `<button class="row green" data-a="toBook">See all ${toBook.length}</button>` : ''}</div>`;
+  const start = parse(D.start);
+  const current = r.find(x => x.arrive <= now && now < x.leave);
+  const next = r.find(x => x.arrive > now || (!current && x.arrive.getTime() === now.getTime()));
+  const toBook = r.filter(x => x.s.status === 'todo' && x.leave >= now && daysBetween(now, x.arrive) <= 180);
+  const days = daysBetween(now, start);
+  let tripStatus = `Trip complete • ${b.km.toLocaleString('en-AU')} km planned`;
+  if (!r.length) tripStatus = 'Add your first stop to start planning.';
+  else if (days > 0) tripStatus = `${days} ${days === 1 ? 'day' : 'days'} to go • Departs ${fmt(start, true)}`;
+  else if (current) tripStatus = `On the road • Day ${daysBetween(start, now) + 1} of ${b.nights}`;
+  else if (r.some(x => x.arrive >= now)) tripStatus = 'On the road';
+
+  return `<section class="trip-hero">
+    <div class="trip-hero-copy"><p class="eyebrow">${icon('compass')} AUSTRALIAN ROAD TRIP</p>
+      <h1 id="page-title" tabindex="-1">Great Aussie<br>Adventure</h1>
+      <p class="trip-status">${tripStatus}</p>
+      <button class="btn hero-btn" data-a="tab" data-id="route">View itinerary ${icon('arrow')}</button>
+    </div><div class="terrain" aria-hidden="true"></div>
+  </section>
+  <div class="dashboard">
+    <div class="dashboard-main">
+      ${current ? `<section aria-labelledby="current-heading"><h2 id="current-heading">Current stop</h2><div class="card stop-card">
+        ${stopRow(current)}${current.s.notes ? `<p class="current-note">${esc(current.s.notes)}</p>` : ''}
+        <div class="btns">${directions(current.s)}</div></div></section>` : ''}
+      <section aria-labelledby="next-heading"><h2 id="next-heading">Next stop</h2>
+        <div class="card stop-card">${next ? `${stopRow(next)}<div class="btns">${directions(next.s)}</div>`
+        : r.length ? '<p class="dim">There are no further stops on the itinerary.</p>'
+        : '<p class="dim">Your itinerary is empty.</p><div class="btns"><button class="btn primary" data-a="stop">+ Add a stop</button></div>'}</div></section>
+    </div>
+    <section class="dashboard-bookings" aria-labelledby="bookings-heading">
+      <h2 id="bookings-heading">Bookings to make <span class="count">${toBook.length}</span></h2>
+      <div class="card booking-card"><p class="dim">Stops in the next 6 months</p>
+      ${toBook.slice(0, 4).map(x => stopRow(x, false)).join('') || '<p>No stops to book in this window.</p>'}
+      ${toBook.length ? `<button class="row link-row" data-a="toBook">See all stops to book ${icon('arrow')}</button>` : ''}</div>
+    </section>
+    <section class="dashboard-budget" aria-labelledby="budget-heading"><h2 id="budget-heading">Trip budget</h2>
+      <div class="card budget-card"><p class="dim">After planned expenses</p><p class="big ${b.gap < 0 ? 'bad' : 'green'}">${money(Math.abs(b.gap))} ${b.gap < 0 ? 'short' : 'spare'}</p>
+      <dl class="budget-summary"><div><dt>Available</dt><dd>${money(b.have)}</dd></div><div><dt>Still to pay</dt><dd>${money(b.left)}</dd></div></dl>
+      <div class="btns"><button class="btn primary" data-a="spend">+ Log spend</button><button class="btn" data-a="tab" data-id="money">Budget details</button></div></div>
+    </section>
+  </div>`;
 }
 
 let routeFilter = 'ahead';
@@ -192,9 +253,9 @@ function routeView() {
     if (m !== month) { html += `${month ? '</div>' : ''}<h2>${m}</h2><div class="card">`; month = m; }
     html += stopRow(x);
   }
-  return chips('routeFilter', [['ahead','Coming up'], ['todo','To book'], ['booked','Booked'], ['all','All']], routeFilter) +
+  return pageHeading('Itinerary', `${D.stops.length} ${D.stops.length === 1 ? 'stop' : 'stops'} · Starts ${fmt(parse(D.start), true)}`) + chips('routeFilter', [['ahead','Coming up'], ['todo','To book'], ['booked','Booked'], ['all','All']], routeFilter) +
     `<div class="btns" style="margin:0 0 6px"><button class="btn primary" data-a="stop">+ Add stop</button><button class="btn" data-a="start">Start date</button></div>` +
-    (rows.length ? html + '</div>' : '<p class="dim">Nothing here.</p>');
+    (rows.length ? html + '</div>' : '<div class="card"><p class="dim">No stops match this filter.</p></div>');
 }
 
 function costRow(c) {
@@ -203,7 +264,7 @@ function costRow(c) {
 }
 function moneyViewHtml() {
   const b = budget();
-  let html = chips('moneyView', [['overview','Overview'], ['spent','Spent'], ['costs','Planned costs'], ['settings','Assumptions']], moneyView);
+  let html = pageHeading('Trip budget', 'Plan costs, check your balance and log spending.') + chips('moneyView', [['overview','Overview'], ['spent','Spent'], ['costs','Planned costs'], ['settings','Assumptions']], moneyView);
   if (moneyView === 'overview') {
     html += `<div class="card"><div class="big ${b.gap < 0 ? 'bad' : 'green'}">${money(Math.abs(b.gap))} ${b.gap < 0 ? 'short' : 'spare'}</div>
       <div class="row"><span class="grow">Money you have</span><b>${money(b.have)}</b></div>
@@ -237,9 +298,9 @@ function listsView() {
   const items = D.lists[listView];
   const sections = [...new Set(items.map(x => x.section))];
   if (section && !sections.includes(section)) section = '';
-  return chips('listView', [['buy','To buy'], ['todo','To do'], ['hikes','Hikes'], ['pack','Packing']], listView) +
+  return pageHeading('Checklists', 'Keep track of what to buy, do and pack.') + chips('listView', [['buy','To buy'], ['todo','To do'], ['hikes','Hikes'], ['pack','Packing']], listView) +
     chips('section', [['', 'All'], ...sections.map(s => [s, s])], section) +
-    `<input type="search" id="q" placeholder="Search this list" value="${esc(query)}"><button class="btn primary wide" data-a="item">+ Add item</button><div id="items">${itemsHtml()}</div>`;
+    `<input type="search" id="q" aria-label="Search this list" placeholder="Search this list" value="${esc(query)}"><button class="btn primary wide" data-a="item">+ Add item</button><div id="items">${itemsHtml()}</div>`;
 }
 function itemsHtml() {
   const q = query.toLowerCase();
@@ -260,28 +321,42 @@ function itemsHtml() {
 
 function infoView() {
   const map = /^https:\/\//.test(D.map) ? `<a class="btn primary wide" target="_blank" rel="noopener" href="${esc(D.map)}">Open my route map</a>` : '';
-  return map + D.info.map(x => `<details class="card"><summary>${esc(x.title)}</summary><pre>${esc(x.body)}</pre><div class="btns"><button class="btn" data-a="info" data-id="${esc(x.id)}">Edit</button></div></details>`).join('') +
+  return pageHeading('Trip info', 'Keep your route map, notes and backup handy.') + map + D.info.map(x => `<details class="card"><summary>${esc(x.title)}</summary><pre>${esc(x.body)}</pre><div class="btns"><button class="btn" data-a="info" data-id="${esc(x.id)}">Edit</button></div></details>`).join('') +
     `<button class="btn wide" data-a="info">+ Add a note</button><h2>Backup</h2><div class="card"><p class="dim">Everything lives only on this phone. Save a backup now and then, and keep it somewhere safe like Google Drive.</p>
-    <div class="btns"><button class="btn primary" data-a="backup">Download backup</button><label class="btn" style="margin:0;color:var(--text)">Restore<input type="file" id="file" accept=".json,application/json" hidden></label></div></div>`;
+    <div class="btns"><button class="btn primary" data-a="backup">Download backup</button><button class="btn" data-a="chooseFile">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>`;
 }
 
 function welcome() {
-  return `<div class="card"><div class="big green">G'day!</div><p>Load your adventure file to get started. It stays on this phone and is never uploaded.</p>
-    <label class="btn primary wide" style="color:#04130a;margin-top:12px">Choose my file<input type="file" id="file" accept=".json,application/json" hidden></label>
-    <p class="dim">Then open the Chrome menu (⋮) and tap "Add to Home screen".</p></div>`;
+  return `<div class="welcome-layout">
+    <section class="trip-hero welcome-hero"><div class="trip-hero-copy">
+      <p class="eyebrow">${icon('compass')} AUSTRALIAN ROAD TRIP</p>
+      <h1 id="page-title" tabindex="-1">Great Aussie<br>Adventure</h1>
+      <p class="trip-status">Your itinerary, budget and checklists in one place.</p>
+      </div><div class="terrain" aria-hidden="true"></div></section>
+    <section class="card import-card" aria-labelledby="import-title">
+      <span class="import-icon">${icon('upload')}</span>
+      <h2 id="import-title">Load your trip</h2>
+      <p>Choose your Great Aussie Adventure file to open your route, bookings and lists.</p>
+      <button class="btn primary wide" data-a="chooseFile">Choose trip file</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <p class="dim">Your trip stays on this device.</p>
+    </section>
+  </div>`;
 }
 
 function render() {
   const views = {today, money: moneyViewHtml, route: routeView, lists: listsView, info: infoView};
   $('#view').innerHTML = D ? views[tab]() : welcome();
   $('#nav').hidden = !D;
-  $('#nav').style.display = D ? '' : 'none';
-  $('#nav').innerHTML = [['today','Today'], ['money','Money'], ['route','Route'], ['lists','Lists'], ['info','Info']]
-    .map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-id="${k}">${l}</button>`).join('');
+  $('#shell').classList.toggle('is-loaded', !!D);
+  $('#nav').innerHTML = NAV.map(([k, label, symbol]) =>
+    `<button class="${k === tab ? 'on' : ''}" data-a="tab" data-id="${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(symbol)}<span>${label}</span></button>`
+  ).join('');
 }
 
 /* ---------- events ---------- */
 const actions = {
+  chooseFile: () => $('#file').click(),
   tab: id => { tab = id; window.scrollTo(0, 0); },
   moneyView: id => moneyView = id,
   listView: id => { listView = id; section = ''; query = ''; },
@@ -324,7 +399,10 @@ document.addEventListener('click', e => {
   const open = [...document.querySelectorAll('details')].map(d => d.open);
   const y = window.scrollY, was = tab;
   actions[el.dataset.a](el.dataset.id);
+  if ($('#sheet').open || el.dataset.a === 'chooseFile') return;
   render();
+  if (was !== tab) $('#page-title')?.focus({preventScroll: true});
+  else document.querySelector(`[data-a="${el.dataset.a}"]${el.hasAttribute('data-id') ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`)?.focus({preventScroll: true});
   document.querySelectorAll('details').forEach((d, i) => d.open = was === tab && open[i]);
   if (was === tab) window.scrollTo(0, y);
 });
@@ -342,9 +420,11 @@ document.addEventListener('change', async e => {
     if (D && !confirm('Replace everything on this phone with this file?')) return;
     D = data; tab = 'today';
     commit();
+    $('#page-title')?.focus({preventScroll: true});
     navigator.storage?.persist?.();
   } catch (err) { alert("That file doesn't look like an adventure file."); }
+  finally { e.target.value = ''; }
 });
 
 render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
