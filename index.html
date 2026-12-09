@@ -1,20 +1,34 @@
 <!DOCTYPE html>
 <html lang="en-AU">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0d0b">
-<meta name="robots" content="noindex">
-<title>Great Aussie Adventure</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183b2e">
+  <meta name="robots" content="noindex">
+  <title>Great Aussie Adventure</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header><h1 id="title">Great Aussie Adventure</h1></header>
-<main id="view"></main>
-<nav id="nav"></nav>
-<dialog id="sheet"></dialog>
-<script src="app.js"></script>
+  <a class="btn skip-link" href="#view">Skip to content</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="wordmark">
+        <span class="brand-mark">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>
+          </svg>
+        </span>
+        Great Aussie Adventure
+      </div>
+    </div>
+  </header>
+  <div class="shell" id="shell">
+    <nav id="nav" aria-label="Trip navigation" hidden></nav>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <script src="app.js"></script>
 </body>
 </html>
