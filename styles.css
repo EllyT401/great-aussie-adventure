@@ -63,6 +63,15 @@ main { min-width: 0; }
 }
 .hero-btn.btn { margin-top: 20px; background: #f8dfac; color: #292b1d; border-color: transparent; }
 
+.journey { display: block; width: 100%; max-width: 560px; margin: 12px auto; }
+.journey .land { fill: var(--mint); stroke: #9fb59d; stroke-width: 1; }
+.journey .ahead, .journey .behind { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.journey .ahead { stroke: #7d8a80; stroke-width: 1; stroke-dasharray: 3 3; }
+.journey .behind { stroke: var(--green-deep); stroke-width: 3; }
+.journey .visited { fill: var(--green-deep); }
+.journey .unvisited { fill: #fff; stroke: #7d8a80; stroke-width: .8; }
+.journey .here { fill: #d9822b; stroke: #fff; stroke-width: 1.5; }
+.journey .halo { fill: #d9822b55; }
 .dashboard { display: grid; gap: 0 18px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
 .big { font-size: clamp(1.9rem, 5vw, 2.5rem); font-weight: 760; line-height: 1.12; letter-spacing: -.055em; }
