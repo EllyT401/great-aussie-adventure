@@ -199,6 +199,53 @@ function stopRow(r, showStatus = true) {
     ${showStatus ? statusTag(s.status) : ''}${icon('arrow')}</button>`;
 }
 
+/* ---------- journey map ---------- */
+const pinned = s => Number.isFinite(s.lat) && Number.isFinite(s.lng);
+const mapX = s => (s.lng - 112) * 8.99, mapY = s => (-9 - s.lat) * 10;
+
+function journeyMap(r, now) {
+  const total = sum(r, x => x.s.km);
+  const reached = r.filter(x => x.arrive <= now);
+  const done = sum(reached, x => x.s.km);
+  const pins = r.filter(x => pinned(x.s));
+  let ahead = '', behind = '';
+  pins.slice(1).forEach((x, i) => {
+    const a = pins[i].s, b = x.s;
+    // A long hop with no driving distance is a flight, so no line is drawn.
+    if (!Number(b.km) && Math.hypot(mapX(b) - mapX(a), mapY(b) - mapY(a)) > 30) return;
+    const leg = `M${mapX(a).toFixed(1)} ${mapY(a).toFixed(1)}L${mapX(b).toFixed(1)} ${mapY(b).toFixed(1)}`;
+    if (x.arrive <= now) behind += leg; else ahead += leg;
+  });
+  const here = reached.filter(x => pinned(x.s)).at(-1);
+  const current = r.find(x => x.arrive <= now && now < x.leave);
+  const km = v => Math.round(v).toLocaleString('en-AU');
+  return `<section aria-labelledby="journey-heading"><h2 id="journey-heading">Your journey so far</h2><div class="card">
+    <p class="big green">${km(done)} km</p><p class="dim">of ${km(total)} km · ${km(total - done)} km to go · ${reached.length} of ${r.length} stops reached</p>
+    <div class="bar"><i style="width:${total ? Math.min(100, done / total * 100) : 0}%"></i></div>
+    ${pins.length ? `<svg class="journey" viewBox="0 0 382 355" role="img" aria-label="Map of Australia: ${km(done)} of ${km(total)} km travelled">
+      <path class="land" d="${AU_OUTLINE}"/><path class="ahead" d="${ahead}"/><path class="behind" d="${behind}"/>
+      ${pins.map(x => `<circle class="${x.arrive <= now ? 'visited' : 'unvisited'}" cx="${mapX(x.s).toFixed(1)}" cy="${mapY(x.s).toFixed(1)}" r="1.8"><title>${esc(x.s.name)}</title></circle>`).join('')}
+      ${here ? `<circle class="halo" cx="${mapX(here.s).toFixed(1)}" cy="${mapY(here.s).toFixed(1)}" r="9"/><circle class="here" cx="${mapX(here.s).toFixed(1)}" cy="${mapY(here.s).toFixed(1)}" r="4.5"/>` : ''}
+    </svg><p class="dim">Fills in on the date you're due at each stop. Pins are approximate and lines are straight, not roads.</p>
+    ${current ? `<div class="btns"><button class="btn" data-a="pinHere" data-id="${esc(current.s.id)}">${pinned(current.s) ? 'Move' : 'Add'} this stop's pin to where I am</button></div>` : ''}`
+    : `<p class="dim">Your trip doesn't have map pins yet. Choose your newest trip file to add them. Nothing else changes.</p>
+    <div class="btns"><button class="btn primary" data-a="choosePins">Add map pins</button><input type="file" id="pins" accept=".json,application/json" hidden></div>`}
+  </div></section>`;
+}
+
+// Copies only the pin locations from a trip file onto matching stops.
+async function addPins(file) {
+  const data = JSON.parse(await file.text());
+  const found = new Map(data.stops.filter(pinned).map(s => [s.id + '|' + s.name, s]));
+  let n = 0;
+  for (const s of D.stops) {
+    const p = found.get(s.id + '|' + s.name);
+    if (p) { s.lat = p.lat; s.lng = p.lng; n++; }
+  }
+  if (!n) throw new Error('no pins');
+  commit();
+}
+
 function today() {
   const r = route(), b = budget(), now = parse(iso(new Date()));
   const start = parse(D.start);
@@ -219,6 +266,7 @@ function today() {
       <button class="btn hero-btn" data-a="tab" data-id="route">View itinerary ${icon('arrow')}</button>
     </div><div class="terrain" aria-hidden="true"></div>
   </section>
+  ${r.length ? journeyMap(r, now) : ''}
   <div class="dashboard">
     <div class="dashboard-main">
       ${current ? `<section aria-labelledby="current-heading"><h2 id="current-heading">Current stop</h2><div class="card stop-card">
@@ -357,6 +405,16 @@ function render() {
 /* ---------- events ---------- */
 const actions = {
   chooseFile: () => $('#file').click(),
+  choosePins: () => $('#pins').click(),
+  pinHere: id => {
+    if (!navigator.geolocation) return alert("This device can't share its location.");
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      const s = D.stops.find(x => x.id === id);
+      if (!s) return;
+      s.lat = Math.round(coords.latitude * 100) / 100; s.lng = Math.round(coords.longitude * 100) / 100;
+      commit();
+    }, () => alert("Couldn't get your location. Check location is allowed for this app."), {timeout: 20000});
+  },
   tab: id => { tab = id; window.scrollTo(0, 0); },
   moneyView: id => moneyView = id,
   listView: id => { listView = id; section = ''; query = ''; },
@@ -399,7 +457,7 @@ document.addEventListener('click', e => {
   const open = [...document.querySelectorAll('details')].map(d => d.open);
   const y = window.scrollY, was = tab;
   actions[el.dataset.a](el.dataset.id);
-  if ($('#sheet').open || el.dataset.a === 'chooseFile') return;
+  if ($('#sheet').open || ['chooseFile', 'choosePins'].includes(el.dataset.a)) return;
   render();
   if (was !== tab) $('#page-title')?.focus({preventScroll: true});
   else document.querySelector(`[data-a="${el.dataset.a}"]${el.hasAttribute('data-id') ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`)?.focus({preventScroll: true});
@@ -410,6 +468,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'q') { query = e.target.value; $('#items').innerHTML = itemsHtml(); }
 });
 document.addEventListener('change', async e => {
+  if (e.target.id === 'pins' && e.target.files[0]) {
+    try { await addPins(e.target.files[0]); }
+    catch (err) { alert('No matching map pins found in that file.'); }
+    return;
+  }
   if (e.target.id !== 'file' || !e.target.files[0]) return;
   try {
     const data = JSON.parse(await e.target.files[0].text());
